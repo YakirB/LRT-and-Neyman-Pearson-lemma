@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Likelihood Ratio Test &amp; Neyman–Pearson Lemma</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, sans-serif;
+            background: #f0f2f5;
+            color: #2c3e50;
+            padding: 24px 28px;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 1.45rem;
+            font-weight: 700;
+            margin-bottom: 6px;
+            color: #1a252f;
+            letter-spacing: 0.01em;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            font-size: 0.88rem;
+            margin-bottom: 18px;
+        }
+
+        /* ── Legend ─────────────────────────────────────────────── */
+        .global-legend {
+            display: flex;
+            gap: 22px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+            font-size: 0.87rem;
+        }
+        .legend-item { display: flex; align-items: center; gap: 7px; }
+        .legend-swatch { width: 18px; height: 13px; border-radius: 3px; flex-shrink: 0; }
+
+        /* ── Two-panel layout ───────────────────────────────────── */
+        .panels { display: flex; gap: 22px; }
+        @media (max-width: 960px) { .panels { flex-direction: column; } }
+
+        .panel {
+            flex: 1;
+            background: white;
+            border-radius: 14px;
+            padding: 20px 22px 18px;
+            box-shadow: 0 2px 14px rgba(0,0,0,0.09);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .panel-title {
+            font-size: 0.98rem;
+            font-weight: 700;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #f0f2f5;
+            color: #1a252f;
+        }
+        .panel-title em { font-style: normal; font-weight: 400; color: #555; }
+
+        /* ── Chart ──────────────────────────────────────────────── */
+        .chart-wrap { position: relative; height: 360px; }
+
+        /* ── Stats ──────────────────────────────────────────────── */
+        .stats-row { display: flex; gap: 10px; }
+
+        .stat-box {
+            flex: 1;
+            text-align: center;
+            padding: 9px 8px 8px;
+            border-radius: 9px;
+        }
+        .stat-box.alpha { background: #fdecea; }
+        .stat-box.power { background: #e8f5e9; }
+
+        .stat-label {
+            font-size: 0.72rem;
+            color: #888;
+            margin-bottom: 3px;
+            line-height: 1.3;
+        }
+        .stat-value { font-size: 1.5rem; font-weight: 700; }
+        .stat-box.alpha .stat-value { color: #c0392b; }
+        .stat-box.power .stat-value { color: #27ae60; }
+
+        /* ── Rejection set display ──────────────────────────────── */
+        .rej-display {
+            font-size: 0.82rem;
+            color: #555;
+            min-height: 1.2em;
+            padding: 0 2px;
+        }
+
+        /* ── Controls ───────────────────────────────────────────── */
+        .controls {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        button.reset-btn {
+            padding: 5px 16px;
+            font-size: 0.82rem;
+            border: 1px solid #ccc;
+            border-radius: 7px;
+            background: #f6f6f6;
+            cursor: pointer;
+            color: #444;
+            transition: background 0.15s;
+        }
+        button.reset-btn:hover { background: #e8e8e8; }
+
+        .thresh-label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.82rem;
+            color: #444;
+            cursor: pointer;
+            user-select: none;
+        }
+        .thresh-hint {
+            font-size: 0.76rem;
+            color: #999;
+            display: none;
+        }
+
+        /* ── Pedagogical note ───────────────────────────────────── */
+        .panel-note {
+            font-size: 0.82rem;
+            color: #666;
+            border-left: 3px solid #d5d8dc;
+            padding-left: 10px;
+            line-height: 1.55;
+        }
+        .panel-note strong { color: #444; }
+    </style>
+</head>
+<body>
+
+<h1>Likelihood Ratio Test &amp; Neyman–Pearson Lemma</h1>
+<p class="subtitle">Discrete test statistic — click bars to toggle values in/out of the rejection set</p>
+
+<div class="global-legend">
+    <div class="legend-item">
+        <div class="legend-swatch" style="background:rgba(68,114,196,0.85);"></div>
+        <span><strong>P₀(T)</strong> — probability under H₀</span>
+    </div>
+    <div class="legend-item">
+        <div class="legend-swatch" style="background:rgba(237,125,49,0.85);"></div>
+        <span><strong>P₁(T)</strong> — probability under H₁</span>
+    </div>
+    <div class="legend-item">
+        <div class="legend-swatch" style="background:rgba(112,173,71,0.85);"></div>
+        <span><strong>Λ(T) = P₁(T) / P₀(T)</strong> — likelihood ratio (right axis)</span>
+    </div>
+</div>
+
+<div class="panels">
+
+    <!-- ══════════ PANEL A ══════════ -->
+    <div class="panel">
+        <div class="panel-title">
+            Panel A &nbsp;—&nbsp; <em>Non-monotone</em> likelihood ratio
+        </div>
+
+        <div class="chart-wrap">
+            <canvas id="chartA"></canvas>
+        </div>
+
+        <div class="stats-row">
+            <div class="stat-box alpha">
+                <div class="stat-label">α &nbsp;(Type I error)<br>= P₀[rejection set]</div>
+                <div class="stat-value" id="alphaA">0.000</div>
+            </div>
+            <div class="stat-box power">
+                <div class="stat-label">Power = 1 − β<br>= P₁[rejection set]</div>
+                <div class="stat-value" id="powerA">0.000</div>
+            </div>
+        </div>
+
+        <div class="rej-display" id="setA">Rejection set: ∅</div>
+
+        <div class="controls">
+            <button class="reset-btn" onclick="resetPanel('A')">Reset</button>
+        </div>
+
+        <div class="panel-note">
+            Λ(T) is <strong>not monotone</strong> in T.
+            To build the most powerful test for a given α (Neyman–Pearson),
+            one must include values with the <strong>highest Λ(T) first</strong> —
+            this does <em>not</em> correspond to a simple threshold on T.
+        </div>
+    </div>
+
+    <!-- ══════════ PANEL B ══════════ -->
+    <div class="panel">
+        <div class="panel-title">
+            Panel B &nbsp;—&nbsp; <em>Monotone</em> likelihood ratio
+        </div>
+
+        <div class="chart-wrap">
+            <canvas id="chartB"></canvas>
+        </div>
+
+        <div class="stats-row">
+            <div class="stat-box alpha">
+                <div class="stat-label">α &nbsp;(Type I error)<br>= P₀[rejection set]</div>
+                <div class="stat-value" id="alphaB">0.000</div>
+            </div>
+            <div class="stat-box power">
+                <div class="stat-label">Power = 1 − β<br>= P₁[rejection set]</div>
+                <div class="stat-value" id="powerB">0.000</div>
+            </div>
+        </div>
+
+        <div class="rej-display" id="setB">Rejection set: ∅</div>
+
+        <div class="controls">
+            <button class="reset-btn" onclick="resetPanel('B')">Reset</button>
+            <label class="thresh-label">
+                <input type="checkbox" id="threshMode" onchange="onThreshModeChange()">
+                Threshold mode
+            </label>
+            <span class="thresh-hint" id="threshHint">
+                click a bar → reject all T ≥ that value
+            </span>
+        </div>
+
+        <div class="panel-note">
+            Λ(T) is <strong>monotone increasing</strong> in T.
+            The N-P optimal rejection region is a simple threshold:
+            reject if T ≥ η.
+            Enable <strong>Threshold mode</strong> above to explore this directly.
+        </div>
+    </div>
+
+</div><!-- .panels -->
+
+<script>
+'use strict';
+
+// ─── DATA ────────────────────────────────────────────────────────────────────
+
+const LABELS = ['1','2','3','4','5','6','7','8','9','10','11','12'];
+const N = LABELS.length;
+
+// Panel A — LR is non-monotone
+// LR = [2.00, 0.50, 1.20, 0.29, 1.25, 0.67, 0.92, 1.80, 0.75, 1.33, 0.60, 2.00]
+const P0A = [0.04, 0.06, 0.10, 0.14, 0.16, 0.15, 0.13, 0.10, 0.08, 0.06, 0.05, 0.03];
+const P1A = [0.08, 0.03, 0.12, 0.04, 0.20, 0.10, 0.12, 0.18, 0.06, 0.08, 0.03, 0.06];
+
+// Panel B — LR is strictly increasing
+// LR ≈ [0.06, 0.13, 0.23, 0.45, 0.67, 1.00, 1.43, 2.00, 2.80, 3.75, 6.50, 11.00]
+const P0B = [0.18, 0.16, 0.13, 0.11, 0.09, 0.08, 0.07, 0.06, 0.05, 0.04, 0.02, 0.01];
+const P1B = [0.01, 0.02, 0.03, 0.05, 0.06, 0.08, 0.10, 0.12, 0.14, 0.15, 0.13, 0.11];
+
+const LRA = P0A.map((v, i) => Math.round(P1A[i] / v * 1000) / 1000);
+const LRB = P0B.map((v, i) => Math.round(P1B[i] / v * 1000) / 1000);
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+
+const rej = {
+    A: new Array(N).fill(false),
+    B: new Array(N).fill(false),
+};
+let threshMode = false;
+
+// ─── COLORS ──────────────────────────────────────────────────────────────────
+
+const COL = {
+    P0: { on: 'rgba(68,114,196,0.85)',  off: 'rgba(68,114,196,0.15)' },
+    P1: { on: 'rgba(237,125,49,0.85)',  off: 'rgba(237,125,49,0.15)' },
+    LR: { on: 'rgba(112,173,71,0.85)',  off: 'rgba(112,173,71,0.15)' },
+};
+
+function barColors(rejArr, col) {
+    const anyOn = rejArr.some(Boolean);
+    return rejArr.map(r => (!anyOn || r) ? col.on : col.off);
+}
+
+// ─── STATS ───────────────────────────────────────────────────────────────────
+
+function updateStats(id, p0, p1) {
+    const r = rej[id];
+    let alpha = 0, power = 0;
+    r.forEach((on, i) => { if (on) { alpha += p0[i]; power += p1[i]; } });
+
+    document.getElementById('alpha' + id).textContent = alpha.toFixed(3);
+    document.getElementById('power' + id).textContent = power.toFixed(3);
+
+    const sel = LABELS.filter((_, i) => r[i]);
+    document.getElementById('set' + id).textContent =
+        'Rejection set: ' + (sel.length ? '{' + sel.join(', ') + '}' : '∅');
+}
+
+// ─── CHART REFRESH ───────────────────────────────────────────────────────────
+
+function refreshChart(chart, id) {
+    const r = rej[id];
+    const ds = chart.data.datasets;
+    ds[0].backgroundColor = barColors(r, COL.P0);
+    ds[1].backgroundColor = barColors(r, COL.P1);
+    ds[2].backgroundColor = barColors(r, COL.LR);
+    chart.update();
+}
+
+// ─── CHART FACTORY ───────────────────────────────────────────────────────────
+
+function makeChart(canvasId, p0, p1, lr, id, onClickFn) {
+    return new Chart(document.getElementById(canvasId), {
+        type: 'bar',
+        data: {
+            labels: LABELS,
+            datasets: [
+                {
+                    label: 'P₀(T)',
+                    data: p0,
+                    backgroundColor: barColors(rej[id], COL.P0),
+                    borderColor:     'rgba(68,114,196,1)',
+                    borderWidth: 1,
+                    yAxisID: 'yP',
+                    order: 2,
+                },
+                {
+                    label: 'P₁(T)',
+                    data: p1,
+                    backgroundColor: barColors(rej[id], COL.P1),
+                    borderColor:     'rgba(237,125,49,1)',
+                    borderWidth: 1,
+                    yAxisID: 'yP',
+                    order: 2,
+                },
+                {
+                    label: 'Λ(T)',
+                    data: lr,
+                    backgroundColor: barColors(rej[id], COL.LR),
+                    borderColor:     'rgba(112,173,71,1)',
+                    borderWidth: 1,
+                    yAxisID: 'yL',
+                    order: 2,
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 120 },
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: { font: { size: 11 }, padding: 12, boxWidth: 14 }
+                },
+                tooltip: {
+                    callbacks: {
+                        footer(items) {
+                            const i = items[0]?.dataIndex;
+                            if (i == null) return '';
+                            return 'In rejection set: ' + (rej[id][i] ? 'Yes ✓' : 'No');
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Test statistic  T',
+                        font: { size: 12 }
+                    },
+                    grid: { display: false },
+                },
+                yP: {
+                    position: 'left',
+                    title: {
+                        display: true,
+                        text: 'Probability',
+                        font: { size: 11 }
+                    },
+                    min: 0,
+                    ticks: { font: { size: 10 } },
+                },
+                yL: {
+                    position: 'right',
+                    title: {
+                        display: true,
+                        text: 'Likelihood ratio  Λ(t)',
+                        font: { size: 11 }
+                    },
+                    min: 0,
+                    grid: { drawOnChartArea: false },
+                    ticks: { font: { size: 10 } },
+                }
+            },
+            onClick(evt, els) { onClickFn(els); }
+        }
+    });
+}
+
+// ─── CLICK HANDLERS ──────────────────────────────────────────────────────────
+
+function clickA(els) {
+    if (!els.length) return;
+    // Use first bar element (skip reference line at datasetIndex 3)
+    const el = els.find(e => e.datasetIndex < 3) ?? els[0];
+    const i = el.index;
+    rej.A[i] = !rej.A[i];
+    refreshChart(chartA, 'A');
+    updateStats('A', P0A, P1A);
+}
+
+function clickB(els) {
+    if (!els.length) return;
+    const el = els.find(e => e.datasetIndex < 3) ?? els[0];
+    const i = el.index;
+
+    if (threshMode) {
+        // Build the threshold rejection set {t_i, t_{i+1}, …, t_N}
+        const newRej = rej.B.map((_, j) => j >= i);
+        // If identical to current set, toggle off (acts as deselect)
+        const same = rej.B.every((v, j) => v === newRej[j]);
+        if (same) {
+            rej.B.fill(false);
+        } else {
+            newRej.forEach((v, j) => { rej.B[j] = v; });
+        }
+    } else {
+        rej.B[i] = !rej.B[i];
+    }
+
+    refreshChart(chartB, 'B');
+    updateStats('B', P0B, P1B);
+}
+
+// ─── CONTROL CALLBACKS ───────────────────────────────────────────────────────
+
+function resetPanel(id) {
+    rej[id].fill(false);
+    if (id === 'A') { refreshChart(chartA, 'A'); updateStats('A', P0A, P1A); }
+    else            { refreshChart(chartB, 'B'); updateStats('B', P0B, P1B); }
+}
+
+function onThreshModeChange() {
+    threshMode = document.getElementById('threshMode').checked;
+    document.getElementById('threshHint').style.display = threshMode ? 'inline' : 'none';
+    // Clear rejection set on mode change to avoid ambiguity
+    rej.B.fill(false);
+    refreshChart(chartB, 'B');
+    updateStats('B', P0B, P1B);
+}
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+
+const chartA = makeChart('chartA', P0A, P1A, LRA, 'A', clickA);
+const chartB = makeChart('chartB', P0B, P1B, LRB, 'B', clickB);
+
+updateStats('A', P0A, P1A);
+updateStats('B', P0B, P1B);
+</script>
+
+</body>
+</html>
